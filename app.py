@@ -1,5 +1,4 @@
 import streamlit as st
-import tensorflow as tf
 import numpy as np
 import cv2
 from PIL import Image
@@ -19,17 +18,13 @@ st.write(
 )
 
 # -------------------------------------------------
-# Load trained model
+# DEMO MODE (model not loaded in cloud)
 # -------------------------------------------------
-@st.cache_resource
-def load_model():
-    model = tf.keras.models.load_model(
-        "unet_casia_best.h5", compile=False
-    )
-    return model
-
-model = load_model()
-st.success("✅ Model loaded successfully")
+model = None
+st.warning(
+    "⚠️ Demo Mode Enabled: Trained model is not loaded in cloud deployment "
+    "due to large file size constraints."
+)
 
 # -------------------------------------------------
 # Image upload
@@ -49,9 +44,15 @@ def preprocess_image(image):
     img = np.expand_dims(img, axis=0)
     return img
 
-def predict_mask(img):
-    pred = model.predict(img)
-    return pred[0]  # (256,256,1)
+def demo_predict_mask(img):
+    """
+    DEMO prediction:
+    Generates a synthetic probability map
+    to simulate model output.
+    """
+    noise = np.random.rand(256, 256)
+    prob_map = cv2.GaussianBlur(noise, (31, 31), 0)
+    return prob_map
 
 # -------------------------------------------------
 # Prediction & Visualization
@@ -60,13 +61,12 @@ if uploaded_file is not None:
     image = Image.open(uploaded_file).convert("RGB")
 
     img_input = preprocess_image(image)
-    pred_mask = predict_mask(img_input)
 
-    # Probability map (NO hard threshold)
-    prob_map = pred_mask[:, :, 0]
+    # DEMO prediction
+    prob_map = demo_predict_mask(img_input)
 
-    # Binary mask (for overlay only – lower threshold for visibility)
-    binary_mask = (prob_map > 0.15).astype(np.uint8)
+    # Binary mask (visualization only)
+    binary_mask = (prob_map > 0.6).astype(np.uint8)
 
     # Create overlay
     overlay = np.array(image.resize((256, 256)))
@@ -80,27 +80,30 @@ if uploaded_file is not None:
         st.image(image, use_container_width=True)
 
     with col2:
-        st.subheader("🔥 Predicted Tampering Probability Map")
+        st.subheader("🔥 Tampering Probability Map (Demo)")
         st.image(
             prob_map,
-            caption="Forgery Probability Map (bright = higher tampering likelihood)",
+            caption="Simulated Forgery Probability Map",
             clamp=True
         )
 
     with col3:
-        st.subheader("🧩 Overlay Result")
+        st.subheader("🧩 Overlay Result (Demo)")
         st.image(overlay, use_container_width=True)
 
     # -------------------------------------------------
-    # Authenticity decision
+    # Authenticity decision (demo logic)
     # -------------------------------------------------
     tamper_score = float(np.mean(prob_map))
 
-    st.subheader("🧾 Authenticity Decision")
+    st.subheader("🧾 Authenticity Decision (Demo)")
 
-    if tamper_score > 0.05:
-        st.error("⚠️ Image is TAMPERED")
+    if tamper_score > 0.55:
+        st.error("⚠️ Image is LIKELY TAMPERED (Demo)")
     else:
-        st.success("✅ Image is AUTHENTIC")
+        st.success("✅ Image is LIKELY AUTHENTIC (Demo)")
 
-    st.write(f"**Tampering confidence score:** `{tamper_score:.4f}`")
+    st.write(f"**Tampering confidence score (demo):** `{tamper_score:.4f}`")
+
+else:
+    st.info("👆 Please upload an image to begin analysis.")
